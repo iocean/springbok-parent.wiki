@@ -189,9 +189,11 @@ public class UserController extends UserDetailsController<User, Long, UserServic
 
 ## 2 Pagination et fetch multiple
 Avec l'implémentation de base, vous pouvez rencontrer des problèmes de pagination lorsque votre besoin nécessite un fetch sur une liste.
-En effet, le système de pagination utilise deux requêtes successives.
-Un count qui effectue un distinct sur l'id côté sql.
-La requête principale qui remonte les données puis effectue un DISTINCT_ROOT_ENTITY  (```query.setResultTransformer(Criteria.DISTINCT_ROOT_ENTITY)```) afin d'éviter les doublons. En effet une requête avec un fetch sur une liste va remonter autant de lignes que d'éléments dans la liste. Ce distinct s'effectue côté Java une fois que les données ont été récupérées de la base.
+En effet, le système de pagination utilise deux requêtes successives :
+* Un count qui effectue un distinct sur l'id côté sql.
+
+* La requête principale qui remonte les données puis effectue un DISTINCT_ROOT_ENTITY  (```query.setResultTransformer(Criteria.DISTINCT_ROOT_ENTITY)```) afin d'éviter les doublons d'entité. En effet une requête avec un fetch sur une liste va remonter autant de lignes que d'éléments fetchés dans la liste. Ce distinct s'effectue côté Java une fois que les données ont été récupérées de la base.
+
 Le problème c'est que le infos de dénombrement des entités sont faussées par le fait que plusieurs lignes remontées de la base sont mergées en une seule côté Java.
 Exemple A possède une liste de B.
 A1 possède B1 et B2.
