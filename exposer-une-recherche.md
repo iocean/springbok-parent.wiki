@@ -188,31 +188,47 @@ public class UserController extends UserDetailsController<User, Long, UserServic
 ```
 
 ## 2 Pagination et fetch multiple
-Avec l'implémentation de base, vous pouvez rencontrer des problèmes de pagination lorsque votre besoin nécessite un fetch sur une liste.
+Avec l'implémentation de base, vous aller rencontrer des problèmes de pagination lorsque votre besoin nécessite un fetch sur une liste.
 En effet, le système de pagination utilise deux requêtes successives :
-* Un count qui effectue un distinct sur l'id côté sql.
+* 1. Un count qui effectue un distinct sur l'id côté sql.
 
-* La requête principale qui remonte les données puis effectue un DISTINCT_ROOT_ENTITY  (```query.setResultTransformer(Criteria.DISTINCT_ROOT_ENTITY)```) afin d'éviter les doublons d'entité. En effet une requête avec un fetch sur une liste va remonter autant de lignes que d'éléments fetchés dans la liste. Ce distinct s'effectue côté Java une fois que les données ont été récupérées de la base.
+* 2. La requête principale qui remonte les données puis effectue un DISTINCT_ROOT_ENTITY  (```query.setResultTransformer(Criteria.DISTINCT_ROOT_ENTITY)```) afin d'éviter les doublons d'entités. En effet une requête avec un fetch sur une liste va remonter autant de lignes que d'éléments fetchés dans la liste. Ce distinct s'effectue côté Java une fois que les données ont été récupérées de la base.
 
 Le problème c'est que le infos de dénombrement des entités sont faussées par le fait que plusieurs lignes remontées de la base sont mergées en une seule côté Java.
 Exemple :
-* A possède une liste de B.
-* A1 possède B1 et B2.
-* A2 possède B3 et B4.
+Une entité A qui possède une liste d'entités B.
+```java
+@Entity
+public class A extends LongIdPersistentResource {
+    
+    @OneToMany
+    private List<B> tests;
+    
+}
+```
 
-Le count sql dénombre deux A. (distinct id).
+En base, nous avons :
+* une entité A1 qui possède B1 et B2.
+* une entité A2 qui possède B3 et B4.
 
-Si nous voulons une page avec deux éléments, la requête va contenir un ```limit 2```. Seulement en fetchant B, nous allons remonter les 2 lignes suivantes :
+Nous faisons un requête qui remonte les objets de type A, paginés dans un page de taille 2.
+1. Le count sql sur l'entité A dénombre deux objets distincts (A1 et A2). Nous aurons donc une page avec 2 éléments.
+
+2. La requête principale sur l'entité A qui fetch les éléments B de A.
+Comme nous voulons une page de taille 2, la requête va contenir un ```limit 2```.
+Seulement en fetchant les éléments B de A, nous allons remonter les 2 lignes suivantes :
 * (A1 B1)
 * (A1 B2)
 
-Le distinct root entity coté Java transforme cela en une seule entité A1 (B1, B2).
+Puis le distinct root entity coté Java transforme cela en une seule entité A1 (B1, B2).
 
-Nous n'avons plus qu'un seul élément dans notre liste au lieu des deux.
+Problème : Nous n'avons plus qu'un seul élément dans notre page au lieu des deux.
 
-Pour palier ce problème nous passons par une troisième requête qui s'occupe de rechercher les identifiants de objets à remonter. Cette requête supplémentaire ne fetch pas les données.
+Pour palier ce problème nous passons par une requête intermédiaire qui effectue la recherche en base de données mais SANS effectuer de fetch. Cette requête remonte uniquement les identifiants des entités qui matchent avec la recherche. Puis on effectue une nouvelle requête pour remonter les entités qui matchent avec les ids remontés. Sur cette dernière requête, on peut faire les fetchs sans problème.
 
-Voici un exemple de repository custom gérant les problématiques de fetch
+Voici un exemple d'override de la méthode search dans votre repository custom gérant les problématiques de fetch.
+
+Les méthodes ```createProjectionList``` et ```extractIds``` sont disponibles dans la classe ```AbstractResourceRepository``` du framework.
 
 ```java
 @Override
