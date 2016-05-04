@@ -213,11 +213,13 @@ En base, nous avons :
 * une entité A2 qui possède B3 et B4.
 
 Nous faisons un requête qui remonte les objets de type A, paginés dans un page de taille 2.
+
 1. Le count sql sur l'entité A dénombre deux objets distincts (A1 et A2). Nous aurons donc une page avec 2 éléments.
 
 2. La requête principale sur l'entité A qui fetch les éléments B de A.
 Comme nous voulons une page de taille 2, la requête va contenir un ```limit 2```.
 Seulement en fetchant les éléments B de A, nous allons remonter les 2 lignes suivantes :
+
 * (A1 B1)
 * (A1 B2)
 
@@ -233,7 +235,7 @@ Les méthodes ```createProjectionList``` et ```extractIds``` sont disponibles da
 
 ```java
 @Override
-    public PageImpl<User> search(Pageable pageable, UserSearch searchBean) {
+    public PageImpl<A> search(Pageable pageable, Search searchBean) {
         Criteria query = createSearchCriteria(pageable);
         // Projection afin de remonter l'id et les propriétés sur lesquelles on fait le sort.
         ProjectionList projectionList = createProjectionList(pageable);
@@ -252,15 +254,15 @@ Les méthodes ```createProjectionList``` et ```extractIds``` sont disponibles da
         // 2e requête qui remonte les ids des entités qui matchent les critères
         PageImpl ids = new PageImpl<>(query.list(), pageable, count);
 
-        //3e requête qui remonte les entités avec restriction sur les ids trouvés. Cette requête peut faire les fetch.
+        // 3e requête qui remonte les entités avec restriction sur les ids trouvés. Cette requête peut faire les fetch.
         Criteria mediaPlanQuery = getSession().createCriteria(entityClass);
         mediaPlanQuery.setResultTransformer(Criteria.DISTINCT_ROOT_ENTITY);
 
-        PageImpl<User> page;
+        PageImpl<A> page;
         if (ids.hasContent()) {
             mediaPlanQuery.add(Restrictions.in("id", extractIds(ids)));
             mediaPlanQuery.createAlias("tests", "tests", JoinType.LEFT_OUTER_JOIN);
-            mediaPlanQuery.setFetchMode("tests", FetchMode.JOIN); // FETCH
+            mediaPlanQuery.setFetchMode("tests", FetchMode.JOIN); // FETCH des B
 
             page = createSearchResult(pageable, mediaPlanQuery, count);
         }
