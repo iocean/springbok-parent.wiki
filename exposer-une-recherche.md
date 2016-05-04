@@ -197,14 +197,15 @@ En effet, le système de pagination utilise deux requêtes successives :
 Le problème c'est que le infos de dénombrement des entités sont faussées par le fait que plusieurs lignes remontées de la base sont mergées en une seule côté Java.
 Exemple :
 * A possède une liste de B.
-** A1 possède B1 et B2.
-** A2 possède B3 et B4.
+* A1 possède B1 et B2.
+* A2 possède B3 et B4.
 
 Le count sql dénombre deux A. (distinct id).
 
 Si nous voulons une page avec deux éléments, la requête va contenir un ```limit 2```. Seulement en fetchant B, nous allons remonter les 2 lignes suivantes :
 * (A1 B1)
 * (A1 B2)
+
 Le distinct root entity coté Java transforme cela en une seule entité A1 (B1, B2).
 
 Nous n'avons plus qu'un seul élément dans notre liste au lieu des deux.
