@@ -186,3 +186,59 @@ public class UserController extends UserDetailsController<User, Long, UserServic
     }
 }
 ```
+
+## 2 Pagination et fetch multiple
+Avec l'implémentation de base, vous pouvez rencontrer des problèmes de pagination lorsque votre besoin nécessite un fetch sur une liste.
+En effet, le système de pagination utilise deux requêtes successives.
+Un count qui effectue un distinct sur l'id côté sql.
+La requête principale qui remonte les données puis effectue un DISTINCT_ROOT_ENTITY  (```query.setResultTransformer(Criteria.DISTINCT_ROOT_ENTITY)```) afin d'éviter les doublons. En effet une requête avec un fetch sur une liste va remonter autant de lignes que d'éléments dans la liste. Ce distinct s'effectue côté Java une fois que les données ont été récupérées de la base.
+Le problème c'est que le infos de dénombrement des entités sont faussées par le fait que plusieurs lignes remontées de la base sont mergées en une seule côté Java.
+Exemple A possède une liste de B.
+A1 possède B1 et B2.
+A2 possède B3 et B4.
+
+Le count sql dénombre deux A. (distinct id).
+Si nous voulons une page de 2, nous allons faire un limit 2. Seulement en fetchant B, nous allons remonter les valeurs suivantes :
+A1 B1
+A1 B2
+Le distinct root entity coté Java transforme cela en une seule entité A1 (B1, B2).
+Nous n'avons plus qu'un seul élément dans notre liste au lieu des deux.
+
+Pour palier ce problème nous passons par une troisième requête qui s'occupe de rechercher les identifiants de objets à remonter. Cette requête supplémentaire ne fetch pas les données.
+
+Voici un exemple de repository custom gérant les problématiques de fetch
+
+```java
+@Override
+    public PageImpl<User> search(Pageable pageable, UserSearch searchBean) {
+        Criteria query = createSearchCriteria(pageable);
+        ProjectionList projectionList = createProjectionList(pageable); // Projection afin de remonter l'id et les propriétés sur lesquelles on fait le sort.
+        query.setProjection(Projections.distinct(projectionList));
+        
+        constructQuerySearch(query, searchBean); // construction classique de la requête MAIS SANS FETCH
+        Long count = count(searchBean); // 1ère requête pour compter le nombre de résultats
+
+        if (pageable.getSort() != null) {
+            addOrder(query, pageable);
+        }
+        
+        PageImpl ids = new PageImpl<>(query.list(), pageable, count); // 2e requête qui remonte les ids des entités qui matchent les critères
+
+        Criteria mediaPlanQuery = getSession().createCriteria(entityClass); //3e requête qui remonte les entités avec restriction sur les ids trouvés. Cette requête peut faire les fetch.
+        mediaPlanQuery.setResultTransformer(Criteria.DISTINCT_ROOT_ENTITY);
+
+        PageImpl<User> page;
+        if (ids.hasContent()) {
+            mediaPlanQuery.add(Restrictions.in("id", extractIds(ids)));
+            mediaPlanQuery.createAlias("tests", "tests", JoinType.LEFT_OUTER_JOIN);
+            mediaPlanQuery.setFetchMode("tests", FetchMode.JOIN); // FETCH
+
+            page = createSearchResult(pageable, mediaPlanQuery, count);
+        }
+        else {
+            page = new PageImpl<>(new ArrayList<>(), pageable, count);
+        }
+
+        return page; // retourne la page contenant les entités paginées avec les sous entités fetchées
+    }
+```
